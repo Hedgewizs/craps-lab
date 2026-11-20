@@ -74,6 +74,16 @@ function adSlot(){
 function disclosure(){
   return `<div class="disclosure">⚠️ ${t('disclosure')}</div>`;
 }
+function toggleNav(btn){
+  const nav = btn.closest('nav');
+  const open = nav.classList.toggle('open');
+  btn.setAttribute('aria-expanded', open ? 'true' : 'false');
+  btn.textContent = open ? '✕' : '☰';
+}
+function closeNav(){
+  document.querySelectorAll('nav.nav.open').forEach(n=>n.classList.remove('open'));
+  document.querySelectorAll('.navtoggle').forEach(b=>{ b.textContent='☰'; b.setAttribute('aria-expanded','false'); });
+}
 function navHTML(active){
   const L = [
     ['index.html','nav_home'],['guide.html','nav_guide'],['simulator.html','nav_sim'],
@@ -82,7 +92,8 @@ function navHTML(active){
   ];
   return `<header class="site"><nav class="nav">
     <a class="brand" href="index.html">🎲 Craps Lab <small>dice math, honestly</small></a>
-    ${L.map(([h,k])=>`<a class="nl${active===h?' active':''}" href="${h}" data-i18n="${k}">${t(k)}</a>`).join('')}
+    <button class="navtoggle" type="button" aria-label="Menu" aria-expanded="false" onclick="toggleNav(this)">☰</button>
+    <span class="navlinks">${L.map(([h,k])=>`<a class="nl${active===h?' active':''}" href="${h}" data-i18n="${k}" onclick="closeNav()">${t(k)}</a>`).join('')}</span>
     <button class="langbtn" id="langbtn" onclick="setLang(LANG==='zh'?'en':'zh')">${LANG==='zh'?'EN':'中'}</button>
   </nav></header>`;
 }
