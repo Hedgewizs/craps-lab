@@ -1,0 +1,182 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<script async src="https://www.googletagmanager.com/gtag/js?id=G-5MNHHTVX71"></script>
+<script>
+  window.dataLayer = window.dataLayer || [];
+  function gtag(){dataLayer.push(arguments);}
+  gtag('js', new Date());
+  gtag('config', 'G-5MNHHTVX71');
+</script>
+
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Craps Lab — 計算機</title>
+<meta name="description" content="賭本對目標勝率計算器與每小時成本估算器。真實蒙地卡羅數學，雙語。">
+<link rel="stylesheet" href="../styles.css">
+<script>window.__LAB_TW=true;window.__LAB_LANG="zh";</script>
+<script src="../i18n.js"></script>
+<script src="../craps-engine.js"></script>
+<script>
+Object.assign(I18N.en,{
+  calc_title:"Calculators",
+  goal_h:"Bankroll vs Goal: What Are the Odds?",
+  goal_d:"“$500 bankroll, $10 3-Point Molly, +$200 goal — what are my odds?” Run 2,000 simulated sessions and get an honest answer: probability of hitting the goal, probability of busting, and the expected cost of trying.",
+  goal_run:"Calculate odds", goal_running:"Simulating…",
+  p_goal2:"Chance of hitting goal", p_bust2:"Chance of busting",
+  exp_cost:"Expected cost of trying", med2:"Median result",
+  hour_h:"Cost of an Hour",
+  hour_d:"How much does your game actually cost per hour? Enter your typical bets and the table speed — the calculator multiplies by the true edge of each bet.",
+  rolls_hr:"Rolls / hour", add_bet:"Add bet", hour_run:"Estimate",
+  bet_type:"Bet", amount:"Amount $", per_hour:"Decisions / hour",
+  hour_cost:"Expected hourly cost",
+  hour_note:"Craps is a slow game — a full table runs about 40–60 rolls/hour (default 50). One-roll bets resolve every roll; place bets average ~3 decisions per 100 rolls per number; line bets ~30 per 100 rolls.",
+});
+Object.assign(I18N.zh,{
+  calc_title:"計算機",
+  goal_h:"賭本 vs 目標：勝算多少？",
+  goal_d:"「$500 賭本、$10 Three Point Molly、+$200 目標——勝算多少？」跑 2,000 次模擬 session，給你誠實的答案：達標機率、破產機率，以及嘗試的期望代價。",
+  goal_run:"計算勝算", goal_running:"模擬中…",
+  p_goal2:"達標機率", p_bust2:"破產機率",
+  exp_cost:"嘗試的期望代價", med2:"中位數結果",
+  hour_h:"每小時代價",
+  hour_d:"你的玩法每小時實際花多少？輸入常見注碼與桌速——計算機用每種注的真實優勢相乘。",
+  rolls_hr:"每小時擲骰", add_bet:"新增注碼", hour_run:"估算",
+  bet_type:"注種", amount:"金額 $", per_hour:"每小時結算",
+  hour_cost:"預期每小時花費",
+  hour_note:"花旗骰節奏慢——滿桌每小時約 40–60 擲（預設 50）。單擲注每擲結算；置注每 100 擲每號碼約 3 次結算；線注每 100 擲約 30 次結算。",
+});
+const EDGE_MAP = {
+  pass:0.0141, dontpass:0.0136, come:0.0141,
+  place68:0.0152, place59:0.0400, place410:0.0667,
+  buy:0.0476, hard68:0.0909, hard410:0.1111,
+  field2x:0.0556, field3x:0.0278,
+  anyseven:0.1667, anycraps:0.1111, horn:0.125, hopEasy:0.1111, hopHard:0.1389,
+  ce:0.1111, big68:0.0909, ats:0.0776,
+};
+const DECISIONS_HR = {
+  pass:30, dontpass:30, come:30,
+  place68:3, place59:3, place410:3,
+  buy:3, hard68:2, hard410:2,
+  field2x:100, field3x:100,
+  anyseven:100, anycraps:100, horn:100, hopEasy:100, hopHard:100,
+  ce:100, big68:3, ats:8,
+};
+function runGoalCalc(){
+  const strat=document.getElementById('g_strat').value;
+  const bank=+document.getElementById('g_bank').value||500;
+  const goal=+document.getElementById('g_goal').value||200;
+  const btn=document.getElementById('g_btn');
+  btn.textContent=t('goal_running'); btn.disabled=true;
+  setTimeout(()=>{
+    const N=2000, res=[]; let hit=0, bust=0;
+    const seedBase=(Math.random()*1e9)|0;
+    for(let i=0;i<N;i++){
+      const r = runSession({seed:seedBase+i, bankroll:bank, tableMin:5, tableMax:10000,
+        oddsMax:document.getElementById('g_odds').value, crapless:document.getElementById('g_crapless').checked},
+        strat, {winGoal:goal, maxRolls:600});
+      const pl=r.profit;
+      res.push(pl);
+      if(r.hitGoal) hit++;
+      if(r.ruin) bust++;
+    }
+    res.sort((a,b)=>a-b);
+    const mean=res.reduce((a,b)=>a+b,0)/N, med=res[Math.floor(N/2)];
+    document.getElementById('g_out').innerHTML=`
+      <div class="stat-grid">
+        <div class="stat"><div class="v">${(hit/N*100).toFixed(1)}%</div><div class="l">${t('p_goal2')}</div></div>
+        <div class="stat"><div class="v neg">${(bust/N*100).toFixed(1)}%</div><div class="l">${t('p_bust2')}</div></div>
+        <div class="stat"><div class="v neg">$${Math.abs(mean).toFixed(0)}</div><div class="l">${t('exp_cost')}</div></div>
+        <div class="stat"><div class="v ${med>=0?'pos':'neg'}">$${med.toFixed(0)}</div><div class="l">${t('med2')}</div></div>
+      </div>
+      <div class="callout">${goalVerdict(hit/N, bust/N, mean)}</div>`;
+    btn.textContent=t('goal_run'); btn.disabled=false;
+  },30);
+}
+function goalVerdict(pg, pb, mean){
+  if(LANG==='zh') return `2,000 次模擬：達標 ${(pg*100).toFixed(1)}%，破產 ${(pb*100).toFixed(1)}%，平均每次嘗試花費 $${Math.abs(mean).toFixed(0)}。就算達標率高，期望值永遠是負的——這就是「贏了會走人」和「長期玩」的差別。`;
+  return `Across 2,000 sessions: ${(pg*100).toFixed(1)}% hit the goal, ${(pb*100).toFixed(1)}% busted, average cost per attempt $${Math.abs(mean).toFixed(0)}. Even when the hit rate looks good, the expectation is always negative — that's the difference between “quit while ahead” and “play all night.”`;
+}
+const BET_LABELS = {
+  en:{pass:"Pass Line",dontpass:"Don't Pass",come:"Come",place68:"Place 6/8",place59:"Place 5/9",place410:"Place 4/10",buy:"Buy 4/10",hard68:"Hard 6/8",hard410:"Hard 4/10",field2x:"Field 2x",field3x:"Field 3x",anyseven:"Any 7",anycraps:"Any Craps",horn:"Horn",hopEasy:"Hop easy",hopHard:"Hop hard",ce:"C & E",big68:"Big 6/8",ats:"All Tall Small"},
+  zh:{pass:"過關線",dontpass:"不過關",come:"來注",place68:"置注 6/8",place59:"置注 5/9",place410:"置注 4/10",buy:"買入 4/10",hard68:"硬式 6/8",hard410:"硬式 4/10",field2x:"場注 2x",field3x:"場注 3x",anyseven:"任意 7",anycraps:"任意 Craps",horn:"號角",hopEasy:"跳注（易）",hopHard:"跳注（難）",ce:"C 與 E",big68:"大 6/8",ats:"All Tall Small"}
+};
+let hourRows=0;
+function addHourRow(){
+  hourRows++;
+  const div=document.createElement('div');
+  div.className='rowflex'; div.id='hr'+hourRows;
+  div.innerHTML=`
+    <label class="f">${t('bet_type')}<br><select id="ht${hourRows}">
+      ${Object.keys(EDGE_MAP).map(k=>`<option value="${k}">${(BET_LABELS[LANG]||BET_LABELS.en)[k]||k}</option>`).join('')}
+    </select></label>
+    <label class="f">${t('amount')}<br><input type="number" id="ha${hourRows}" value="10" style="width:90px"></label>
+    <button class="btn small danger" onclick="document.getElementById('hr${hourRows}').remove()">✕</button>`;
+  document.getElementById('hour_rows').appendChild(div);
+}
+function runHour(){
+  let total=0; const rolls=+document.getElementById('h_rolls').value||100;
+  const scale=rolls/100;
+  const rows=document.getElementById('hour_rows').children;
+  let detail='';
+  for(const row of rows){
+    const sel=row.querySelector('select'), amt=row.querySelector('input[type=number]');
+    if(!sel||!amt) continue;
+    const k=sel.value, a=+amt.value||0;
+    const cost=a*EDGE_MAP[k]*DECISIONS_HR[k]*scale;
+    total+=cost;
+    detail+=`<div class="kv"><span>${k} $${a}</span><b class="neg">-$${cost.toFixed(2)}/hr</b></div>`;
+  }
+  document.getElementById('h_out').innerHTML=`
+    <div class="stat"><div class="v neg">$${total.toFixed(2)}</div><div class="l">${t('hour_cost')}</div></div>
+    <div class="mt">${detail}</div>
+    <p class="muted">${t('hour_note')}</p>`;
+}
+function sname(k){ const n=STRATEGIES[k].name; return (typeof n==='object')?(LANG==='zh'?n.zh:n.en):n; }
+function onLangChange(){
+  const s=document.getElementById('g_strat');
+  s.innerHTML=Object.keys(STRATEGIES).map(k=>`<option value="${k}">${sname(k)}</option>`).join('');
+}
+</script>
+<script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-2871648321226549" crossorigin="anonymous"></script>
+<link rel="icon" type="image/svg+xml" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><rect width=%22100%22 height=%22100%22 rx=%2220%22 fill=%22%230b1120%22/><text x=%2250%22 y=%2274%22 font-size=%2262%22 text-anchor=%22middle%22>🎲</text></svg>">
+<link rel="canonical" href="https://craps.iamthecasino.com/tw/calculators.html">
+<link rel="alternate" hreflang="en" href="https://craps.iamthecasino.com/calculators.html">
+<link rel="alternate" hreflang="zh-Hant" href="https://craps.iamthecasino.com/tw/calculators.html">
+<link rel="alternate" hreflang="x-default" href="https://craps.iamthecasino.com/calculators.html">
+</head>
+<body>
+<script>document.write(navHTML('calculators.html'));</script>
+<div class="wrap"><section class="block">
+<h1 style="color:var(--gold)" data-i18n="calc_title">Calculators</h1>
+<div class="card">
+  <h2 class="sec" data-i18n="goal_h">Bankroll vs Goal</h2>
+  <p data-i18n="goal_d"></p>
+  <div class="rowflex">
+    <label class="f">策略<br><select id="g_strat"></select></label>
+    <label class="f"><span data-i18n="bankroll">Bankroll</span><br><input type="number" id="g_bank" value="500" style="width:110px"></label>
+    <label class="f"><span data-i18n="win_goal">Win goal</span><br><input type="number" id="g_goal" value="200" style="width:110px"></label>
+    <label class="f"><span data-i18n="max_odds">Max odds</span><br><select id="g_odds">
+      <option value="345">3-4-5x</option><option value="10">10x</option><option value="100">100x</option>
+    </select></label>
+  </div>
+  <div class="checkrow"><input type="checkbox" id="g_crapless"><label for="g_crapless" data-i18n="crapless">Crapless table</label></div>
+  <div class="mt"><button class="btn" id="g_btn" onclick="runGoalCalc()" data-i18n="goal_run">Calculate odds</button></div>
+  <div id="g_out" class="mt"></div>
+</div>
+<div class="card">
+  <h2 class="sec" data-i18n="hour_h">Cost of an Hour</h2>
+  <p data-i18n="hour_d"></p>
+  <div class="rowflex"><label class="f"><span data-i18n="rolls_hr">Rolls / hour</span><br><input type="number" id="h_rolls" value="50" style="width:110px"></label>
+  <button class="btn small ghost" onclick="addHourRow()" data-i18n="add_bet">Add bet</button>
+  <button class="btn small" onclick="runHour()" data-i18n="hour_run">Estimate</button></div>
+  <div id="hour_rows" class="mt"></div>
+  <div id="h_out" class="mt"></div>
+</div>
+<script>document.write(disclosure());</script>
+</section></div>
+<script>document.write(adSlot());</script>
+<script>document.write(footerHTML());</script>
+<script>onLangChange();addHourRow();addHourRow();</script>
+</body>
+</html>

@@ -176,6 +176,7 @@ body{overflow-x:clip}
 }
 </style>
 <script src="i18n.js"></script>
+<script src="share.js"></script>
 <script src="craps-engine.js"></script>
 <script src="table.js"></script>
 <script>
@@ -249,6 +250,28 @@ function setMode(m){
   }
 }
 
+const SIM_FIELDS=['bank','goal','stop','min','max','odds','field','triple','vig'];
+function copySimSettings(){
+  const values={mode:simMode};
+  SIM_FIELDS.forEach(k=>values[k]=document.getElementById('s_'+k).value);
+  LabShare.copyLink(document.getElementById('copy-sim'),values,document.getElementById('sim-share-note'));
+}
+function hydrateSimSettings(){
+  const q=LabShare.read(['mode', ...SIM_FIELDS]);
+  if(['standard','crapless','bubble'].includes(q.mode)) simMode=q.mode;
+  SIM_FIELDS.forEach(k=>{
+    const input=document.getElementById('s_'+k), value=q[k];
+    if(value===undefined || value==='') return;
+    if(input.tagName==='SELECT') {
+      if([...input.options].some(o=>o.value===value)) input.value=value;
+    } else {
+      const n=Number(value), min=k==='stop'||k==='goal'?0:1;
+      if(Number.isFinite(n) && n>=min && n<=1e8) input.value=n;
+    }
+  });
+  const max=document.getElementById('s_max');
+  if(Number(max.value)<Number(document.getElementById('s_min').value)) max.value=document.getElementById('s_min').value;
+}
 function newSession(){
   const o = {
     bankroll:+document.getElementById('s_bank').value||500,
@@ -456,7 +479,6 @@ function buildPresets(){
 </script>
 <script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-2871648321226549" crossorigin="anonymous"></script>
 <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><rect width=%22100%22 height=%22100%22 rx=%2220%22 fill=%22%230b1120%22/><text x=%2250%22 y=%2274%22 font-size=%2262%22 text-anchor=%22middle%22>🎲</text></svg>">
-<link rel="canonical" href="https://craps.iamthecasino.com/simulator.html">
 <script type="application/ld+json">
 {
   "@context": "https://schema.org",
@@ -478,6 +500,10 @@ function buildPresets(){
   }
 }
 </script>
+<link rel="canonical" href="https://craps.iamthecasino.com/simulator.html">
+<link rel="alternate" hreflang="en" href="https://craps.iamthecasino.com/simulator.html">
+<link rel="alternate" hreflang="zh-Hant" href="https://craps.iamthecasino.com/tw/simulator.html">
+<link rel="alternate" hreflang="x-default" href="https://craps.iamthecasino.com/simulator.html">
 </head>
 <body>
 <script>document.write(navHTML('simulator.html'));</script>
@@ -506,7 +532,7 @@ function buildPresets(){
 </div>
 <div class="grid cols2">
 <div>
-  <div class="card"><h3 style="color:var(--gold);margin-top:0">⚙️ Session</h3>
+  <div class="card" id="session-settings"><h3 style="color:var(--gold);margin-top:0">⚙️ Session</h3>
     <div class="rowflex">
       <label class="f"><span data-i18n="bankroll">Bankroll</span><br><input type="number" id="s_bank" value="500"></label>
       <label class="f"><span data-i18n="win_goal">Win goal</span><br><input type="number" id="s_goal" value="200"></label>
@@ -531,6 +557,8 @@ function buildPresets(){
     <div class="rowflex mt">
       <button class="btn" onclick="newSession()" data-i18n="new_session">New session</button>
     </div>
+    <button class="btn small" type="button" id="copy-sim" onclick="copySimSettings()">Copy Share Link</button>
+    <p id="sim-share-note" class="muted" aria-live="polite">Shares table settings, not bets, roll history or results.</p>
     <div class="rowflex mt">
       <label class="f" style="min-width:200px"><span data-i18n="preset">Strategy preset</span><br><select id="preset" onchange="applyPreset()"></select></label>
     </div>
@@ -555,7 +583,7 @@ document.getElementById('ct-modebar').addEventListener('click', e=>{
   const b=e.target.closest('[data-mode]');
   if(b) setMode(b.dataset.mode);
 });
-syncModeUI();buildBetButtons();buildPresets();newSession();
+hydrateSimSettings();syncModeUI();buildBetButtons();buildPresets();newSession();
 </script>
 </body>
 </html>

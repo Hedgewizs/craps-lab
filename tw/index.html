@@ -1,0 +1,110 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<script async src="https://www.googletagmanager.com/gtag/js?id=G-5MNHHTVX71"></script>
+<script>
+  window.dataLayer = window.dataLayer || [];
+  function gtag(){dataLayer.push(arguments);}
+  gtag('js', new Date());
+  gtag('config', 'G-5MNHHTVX71');
+</script>
+
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Craps Lab — 誠實的花旗骰模擬器與策略指南</title>
+<meta name="description" content="免費花旗骰模擬器，涵蓋桌上每種注、100,000 次批量測試、策略指南與賠付練習。不賭真錢。">
+<link rel="stylesheet" href="../styles.css">
+<script>window.__LAB_TW=true;window.__LAB_LANG="zh";</script>
+<script src="../i18n.js"></script>
+<!-- AdSense: paste verification/auto-ads script here -->
+<link rel="icon" type="image/svg+xml" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><rect width=%22100%22 height=%22100%22 rx=%2220%22 fill=%22%230b1120%22/><text x=%2250%22 y=%2274%22 font-size=%2262%22 text-anchor=%22middle%22>🎲</text></svg>">
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "WebApplication",
+  "name": "Craps Lab",
+  "url": "https://craps.iamthecasino.com/tw/",
+  "description": "免費互動花旗骰模擬器，涵蓋過關線、賠率注與完整策略數學。",
+  "applicationCategory": "GameApplication",
+  "operatingSystem": "Any",
+  "offers": {
+    "@type": "Offer",
+    "price": "0",
+    "priceCurrency": "USD"
+  },
+  "publisher": {
+    "@type": "Organization",
+    "name": "I Am The Casino",
+    "url": "https://iamthecasino.com/tw/"
+  }
+}
+</script>
+<link rel="canonical" href="https://craps.iamthecasino.com/tw/">
+<link rel="alternate" hreflang="en" href="https://craps.iamthecasino.com/">
+<link rel="alternate" hreflang="zh-Hant" href="https://craps.iamthecasino.com/tw/">
+<link rel="alternate" hreflang="x-default" href="https://craps.iamthecasino.com/">
+</head>
+<body>
+<script>document.write(navHTML('index.html'));</script>
+
+<div class="hero">
+  <div class="wrap">
+    <div class="dice" id="heroDice"></div>
+    <h1>🎲 Craps Lab</h1>
+    <p class="sub" data-i18n="hero_tag"></p>
+    <p class="sub" data-i18n="hero_sub" style="font-size:.95rem"></p>
+    <a class="btn" href="simulator.html" data-i18n="cta_sim"></a>
+    <a class="btn ghost" href="guide.html" data-i18n="cta_guide"></a>
+  </div>
+</div>
+
+<div class="wrap">
+  <section class="block">
+    <div class="grid cols2">
+      <div class="card">
+        <h3>🎰 <span data-i18n="feat_sim_t"></span></h3>
+        <p data-i18n="feat_sim_d"></p>
+        <a class="btn small" href="simulator.html" data-i18n="cta_sim"></a>
+      </div>
+      <div class="card">
+        <h3>📊 <span data-i18n="feat_batch_t"></span></h3>
+        <p data-i18n="feat_batch_d"></p>
+        <a class="btn small" href="batch.html">批量實驗室 →</a>
+      </div>
+      <div class="card">
+        <h3>🎯 <span data-i18n="feat_prac_t"></span></h3>
+        <p data-i18n="feat_prac_d"></p>
+        <a class="btn small" href="practice.html">練習 →</a>
+      </div>
+      <div class="card">
+        <h3>🧮 <span data-i18n="nav_calc"></span></h3>
+        <p>用真正的蒙地卡羅數學，計算賭本對目標的勝率與每小時成本。</p>
+        <a class="btn small" href="calculators.html">計算機 →</a>
+      </div>
+      <div class="card">
+        <h3>🛒 <span data-i18n="nav_gear"></span></h3>
+        <p data-i18n="feat_gear_d"></p>
+        <a class="btn small" href="gear.html">裝備 →</a>
+      </div>
+    </div>
+  </section>
+
+  <script>document.write(disclosure());</script>
+  </div>
+
+<script>document.write(adSlot());</script>
+<script>document.write(footerHTML());</script>
+<script>
+// hero dice animation
+function dieSVG(v){
+  const p={1:[50,50],2:[30,30,70,70],3:[30,30,50,50,70,70],4:[30,30,70,30,30,70,70,70],5:[30,30,70,30,50,50,30,70,70,70],6:[30,30,70,30,30,50,70,50,30,70,70,70]}[v];
+  let c='';for(let i=0;i<p.length;i+=2)c+=`<circle cx="${p[i]}" cy="${p[i+1]}" r="8" fill="#1a1a1a"/>`;
+  return `<svg viewBox="0 0 100 100">${c}</svg>`;
+}
+const hd=document.getElementById('heroDice');
+function heroRoll(){const a=1+Math.floor(Math.random()*6),b=1+Math.floor(Math.random()*6);
+  hd.innerHTML=`<div class="die">${dieSVG(a)}</div><div class="die">${dieSVG(b)}</div>`;}
+heroRoll();setInterval(heroRoll,1600);
+</script>
+</body>
+</html>

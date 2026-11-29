@@ -16,6 +16,7 @@
 <link rel="stylesheet" href="styles.css">
 <script src="i18n.js"></script>
 <script src="craps-engine.js"></script>
+<script src="share.js"></script>
 <script>
 Object.assign(I18N.en,{
   batch_title:"Batch Lab", batch_intro:"Pick a strategy, run thousands of sessions, and look at the whole distribution — not just the win rate. Every strategy loses to the edge; the question is how, and how fast.",
@@ -38,6 +39,75 @@ Object.assign(I18N.zh,{
   b_note:"勝率一定和期望值並列呈現——絕不單獨出現。40% 勝率配 −$30 期望損失，不叫「差點贏」。",
 });
 let running=false;
+const SHARE_KEYS=['strat','n','bank','goal','stop','min','odds','crapless','seed'];
+let lastResults=null,lastStats=null,lastSeed=null,seedFromUrl=null;
+let sharedParams=LabShare.read(SHARE_KEYS);
+function shareValues(){
+  const params={
+    strat:document.getElementById('b_strat').value,
+    n:document.getElementById('b_n').value,
+    bank:document.getElementById('b_bank').value,
+    goal:document.getElementById('b_goal').value,
+    stop:document.getElementById('b_stop').value,
+    min:document.getElementById('b_min').value,
+    odds:document.getElementById('b_odds').value,
+    crapless:document.getElementById('b_crapless').checked?'1':''
+  };
+  if(lastStats && lastStats.strat===params.strat && lastStats.n===Number(params.n)){
+    const cfg=lastStats.cfg;
+    if(cfg.bankroll===Number(params.bank) && cfg.winGoal===Number(params.goal) &&
+      cfg.stopLoss===Number(params.stop) && cfg.tableMin===Number(params.min) &&
+      cfg.oddsMax===params.odds && cfg.crapless===(params.crapless==='1')) params.seed=lastStats.seed;
+  }
+  return params;
+}
+function copyShare(){
+  LabShare.copyLink(document.getElementById('btn-copy'),shareValues(),document.getElementById('share-note'));
+}
+function hydrateShare(){
+  const q=sharedParams;
+  if(q.strat){const s=document.getElementById('b_strat'); if([...s.options].some(o=>o.value===q.strat)) s.value=q.strat;}
+  if(q.n){const s=document.getElementById('b_n'); if([...s.options].some(o=>o.value===q.n)) s.value=q.n;}
+  ['bank','goal','stop','min'].forEach(k=>{const id={bank:'b_bank',goal:'b_goal',stop:'b_stop',min:'b_min'}[k]; const n=Number(q[k]); if(q[k]!==undefined && q[k]!=='' && Number.isFinite(n) && n>=(k==='stop'?0:1) && n<=1e8) document.getElementById(id).value=n;});
+  if(q.odds){const s=document.getElementById('b_odds'); if([...s.options].some(o=>o.value===q.odds)) s.value=q.odds;}
+  if(q.crapless==='1') document.getElementById('b_crapless').checked=true;
+  if(/^\d{1,10}$/.test(q.seed||'') && Number(q.seed)<=4294967295) seedFromUrl=Number(q.seed);
+  const maxSeed=4294967295-Number(document.getElementById('b_n').value);
+  if(seedFromUrl!==null && seedFromUrl>maxSeed) seedFromUrl=null;
+  if(Object.keys(q).length){
+    document.getElementById('share-note').textContent=LANG==='zh'?'已從連結載入設定。':'Settings loaded from the shared link.';
+    setTimeout(runBatch,60);
+  }
+}
+function downloadPNG(){
+  if(!lastResults||!lastStats){
+    document.getElementById('share-note').textContent=LANG==='zh'?'先跑一次批量模擬，PNG 需要真實結果。':'Run a batch first — the PNG needs real results.';
+    return;
+  }
+  const zh=LANG==='zh';
+  const s=lastStats;
+  const rows=[
+    [zh?'策略':'Strategy',sname(s.strat)],
+    [zh?'模擬次數':'Sessions',s.n.toLocaleString()],
+    [zh?'勝率':'Win rate',(s.wins/s.n*100).toFixed(1)+'%'],
+    [zh?'破產率':'P(ruin)',(s.bust/s.n*100).toFixed(1)+'%'],
+    [zh?'平均損益':'Mean P&L','$'+s.mean.toFixed(0)],
+    [zh?'中位數':'Median','$'+s.med.toFixed(0)],
+    [zh?'5 百分位':'5th %ile','$'+s.p5.toFixed(0)],
+    [zh?'95 百分位':'95th %ile','$'+s.p95.toFixed(0)],
+    [zh?'最佳':'Best','$'+s.best.toFixed(0)],
+    [zh?'最差':'Worst','$'+s.worst.toFixed(0)],
+    [zh?'隨機種子':'Seed',String(s.seed)],
+    [zh?'賭本 / 目標':'Bankroll / goal','$'+s.cfg.bankroll+' / $'+s.cfg.winGoal]
+  ];
+  LabShare.downloadPNG({
+    title:zh?'Craps 批量實驗室結果':'Craps Batch Lab Result',
+    subtitle:sname(s.strat)+' · '+s.n.toLocaleString()+(zh?' 次模擬':' sessions'),
+    rows:rows,histogram:lastResults,
+    note:zh?'相同種子會重現相同結果；這是設定與結果的完整快照。':'Same seed reproduces the same run — this card is a snapshot of the settings and results.',
+    lab:'Craps Lab',lang:LANG,filename:'craps-batch',noteEl:document.getElementById('share-note')
+  });
+}
 function runBatch(){
   if(running) return;
   const strat=document.getElementById('b_strat').value;
@@ -56,8 +126,11 @@ function runBatch(){
   running=true;
   document.getElementById('runbtn').textContent=t('running');
   document.getElementById('results').innerHTML='<p class="muted">'+t('running')+'</p>';
+  lastResults=null; lastStats=null;
   const results=[]; let i=0; const CH=200;
-  const seedBase=(Math.random()*1e9)|0;
+  const seedBase=(seedFromUrl!==null ? seedFromUrl : (Math.random()*1e9)|0);
+  seedFromUrl=null;
+  lastSeed=seedBase;
   function chunk(){
     const end=Math.min(i+CH,n);
     for(;i<end;i++){
@@ -78,7 +151,9 @@ function finish(r,cfg,n,strat){
   const bust=r.filter(x=>x<=-cfg.bankroll+1e-9||x<=-cfg.stopLoss&&cfg.stopLoss>0).length;
   const mean=r.reduce((a,b)=>a+b,0)/n;
   const med=percentile(r,.5), p5=percentile(r,.05), p95=percentile(r,.95);
-  const best=Math.max(...r), worst=Math.min(...r);
+  const best=r.reduce((m,x)=>Math.max(m,x),-Infinity), worst=r.reduce((m,x)=>Math.min(m,x),Infinity);
+  lastResults=r.slice();
+  lastStats={n:n,strat:strat,cfg:cfg,seed:lastSeed,wins:wins,bust:bust,mean:mean,med:med,p5:p5,p95:p95,best:best,worst:worst};
   const name=sname(strat);
   document.getElementById('results').innerHTML=`
     <h3 style="color:var(--gold)">${name} · ${n.toLocaleString()} ${t('sessions')}</h3>
@@ -105,7 +180,7 @@ function verdictText(strat,mean,med,wr,br){
 function drawHist(r){
   const c=document.getElementById('hist'); if(!c) return;
   const ctx=c.getContext('2d'); const W=c.width=c.offsetWidth*2, H=c.height=520;
-  const min=Math.min(...r), max=Math.max(...r), B=40;
+  const min=r.reduce((m,x)=>Math.min(m,x),Infinity), max=r.reduce((m,x)=>Math.max(m,x),-Infinity), B=40;
   const bins=new Array(B).fill(0);
   r.forEach(v=>{ const b=Math.min(B-1,Math.floor((v-min)/((max-min)||1)*B)); bins[b]++; });
   const mx=Math.max(...bins);
@@ -127,6 +202,9 @@ function onLangChange(){
 <script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-2871648321226549" crossorigin="anonymous"></script>
 <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><rect width=%22100%22 height=%22100%22 rx=%2220%22 fill=%22%230b1120%22/><text x=%2250%22 y=%2274%22 font-size=%2262%22 text-anchor=%22middle%22>🎲</text></svg>">
 <link rel="canonical" href="https://craps.iamthecasino.com/batch.html">
+<link rel="alternate" hreflang="en" href="https://craps.iamthecasino.com/batch.html">
+<link rel="alternate" hreflang="zh-Hant" href="https://craps.iamthecasino.com/tw/batch.html">
+<link rel="alternate" hreflang="x-default" href="https://craps.iamthecasino.com/batch.html">
 </head>
 <body>
 <script>document.write(navHTML('batch.html'));</script>
@@ -150,10 +228,17 @@ function onLangChange(){
 <div class="mt"><button class="btn" id="runbtn" onclick="runBatch()" data-i18n="run_batch">Run batch</button></div>
 </div>
 <div id="results"></div>
+<div class="card" id="share-card" style="margin-top:12px">
+  <div class="rowflex">
+    <button class="btn" id="btn-copy" onclick="copyShare()">Copy Share Link</button>
+    <button class="btn" id="btn-png" onclick="downloadPNG()">Download Proof Card (PNG)</button>
+  </div>
+  <p class="muted" id="share-note" style="margin:.6rem 0 0;font-size:.8rem">Share links serialize this batch's settings. Craps Lab uses a seeded engine, so a link with a seed reproduces the same run.</p>
+</div>
 <script>document.write(disclosure());</script>
 </section></div>
 <script>document.write(adSlot());</script>
 <script>document.write(footerHTML());</script>
-<script>onLangChange();</script>
+<script>onLangChange();hydrateShare();</script>
 </body>
 </html>

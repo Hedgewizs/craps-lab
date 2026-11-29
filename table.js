@@ -181,7 +181,7 @@ function ctMiniDie(v){
   return `<svg viewBox="0 0 100 100" class="ct-minidie" aria-hidden="true">${c}</svg>`;
 }
 function ctNumLabel(n){
-  return n === 6 ? 'SIX' : n === 9 ? 'NINE' : String(n);
+  return n === 6 ? (LANG==='zh'?'六':'SIX') : n === 9 ? (LANG==='zh'?'九':'NINE') : String(n);
 }
 function ctNumBox(n){
   const placeEdge = ctEdgeFor({type:'place', number:n, amount:ctChip});
@@ -213,7 +213,7 @@ function ctHardBox(n){
   return `
     <div class="ct-zone ct-hardbox" data-bet="hardway" data-number="${n}" role="button" tabindex="0" aria-label="Hard ${n}">
       <span class="ct-dicepair">${ctMiniDie(dice[0])}${ctMiniDie(dice[1])}</span>
-      <span class="ct-hardlab">HARD ${n} · ${pay}</span>
+      <span class="ct-hardlab">${t('ct_hard'+n)} · ${LANG==='zh'?pay.replace(' TO ',' 賠 '):pay}</span>
       <span class="ct-edge">${ctEdgePct(ctEdgeFor({type:'hardway',number:n,amount:ctChip}))}</span>
       <span class="ct-chips" data-chips="hardway-${n}"></span>
     </div>`;
@@ -222,7 +222,7 @@ function ctHopBox(d1,d2,pay){
   return `
     <div class="ct-zone ct-hopbox" data-bet="hop" data-d1="${d1}" data-d2="${d2}" role="button" tabindex="0" aria-label="Hop ${d1}-${d2}">
       <span class="ct-dicepair">${ctMiniDie(d1)}${ctMiniDie(d2)}</span>
-      <span class="ct-hardlab">${pay}</span>
+      <span class="ct-hardlab">${LANG==='zh'?pay.replace(' TO ',' 賠 '):pay}</span>
       <span class="ct-edge">${ctEdgePct(ctEdgeFor({type:'hop',amount:ctChip,meta:{hard:d1===d2}}))}</span>
       <span class="ct-chips" data-chips="hop"></span>
     </div>`;

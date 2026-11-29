@@ -4,6 +4,8 @@
    Usage: <span data-i18n="nav_home"></span> ; dynamic: t('key') */
 const I18N = {
 en:{
+  brand_tag:"dice math, honestly",
+  preset_manual:"Manual (I'll place bets)",
   nav_home:"Home", nav_guide:"Guide", nav_sim:"Simulator", nav_batch:"Batch Lab",
   nav_bankroll:"Bankroll Lab",
   nav_challenge:"Challenge", nav_practice:"Practice", nav_calc:"Calculators", nav_gear:"Gear", nav_about:"About",
@@ -30,6 +32,8 @@ en:{
   sessions:"sessions", results:"Results",
 },
 zh:{
+  brand_tag:"骰子數學，誠實以對",
+  preset_manual:"手動（自行下注）",
   nav_home:"首頁", nav_guide:"指南", nav_sim:"模擬器", nav_batch:"批量實驗室",
   nav_bankroll:"賭本曲線實驗室",
   nav_challenge:"挑戰模式", nav_practice:"練習", nav_calc:"計算機", nav_gear:"裝備", nav_about:"關於",
@@ -55,11 +59,10 @@ zh:{
   start:"開始", stop:"停止", reset:"重設", run:"執行",
   sessions:"次模擬", results:"結果",
 }};
-let LANG = localStorage.getItem('crapslab_lang') || 'en';
+let LANG = window.__LAB_LANG || 'en';
 function t(key){ return (I18N[LANG] && I18N[LANG][key]) || I18N.en[key] || key; }
 function setLang(l){
   LANG = (l==='zh') ? 'zh' : 'en';
-  localStorage.setItem('crapslab_lang', LANG);
   document.documentElement.lang = LANG==='zh' ? 'zh-Hant' : 'en';
   document.querySelectorAll('[data-i18n]').forEach(el=>{ el.textContent = t(el.dataset.i18n); });
   document.querySelectorAll('[data-i18n-ph]').forEach(el=>{ el.placeholder = t(el.dataset.i18nPh); });
@@ -68,7 +71,8 @@ function setLang(l){
   if (typeof renderDynamic === 'function') renderDynamic();
 }
 function adSlot(){
-  return `<div class="house-ad"><span class="house-ad-label" data-i18n="house_ad_label">${t('house_ad_label')}</span><a class="house-ad-link" href="https://cruise.iamthecasino.com/" target="_blank" rel="noopener" data-i18n="house_ad_text">${t('house_ad_text')}</a></div>
+  const B = LANG==='zh' ? 'tw/' : '';
+  return `<div class="house-ad"><span class="house-ad-label" data-i18n="house_ad_label">${t('house_ad_label')}</span><a class="house-ad-link" href="https://cruise.iamthecasino.com/${B}" target="_blank" rel="noopener" data-i18n="house_ad_text">${t('house_ad_text')}</a></div>
   <!-- AdSense: paste responsive ad unit code inside .house-ad above; keep the label -->`;
 }
 function disclosure(){
@@ -84,6 +88,11 @@ function closeNav(){
   document.querySelectorAll('nav.nav.open').forEach(n=>n.classList.remove('open'));
   document.querySelectorAll('.navtoggle').forEach(b=>{ b.textContent='☰'; b.setAttribute('aria-expanded','false'); });
 }
+function switchLangPage(){
+  const f = location.pathname.split('/').pop() || 'index.html';
+  const q = location.search || '', h = location.hash || '';
+  location.href = (window.__LAB_TW ? '../' : 'tw/') + f + q + h;
+}
 function navHTML(active){
   const L = [
     ['index.html','nav_home'],['guide.html','nav_guide'],['simulator.html','nav_sim'],
@@ -91,20 +100,21 @@ function navHTML(active){
     ['calculators.html','nav_calc'],['gear.html','nav_gear'],['about.html','nav_about']
   ];
   return `<header class="site"><nav class="nav">
-    <a class="brand" href="index.html">🎲 Craps Lab <small>dice math, honestly</small></a>
+    <a class="brand" href="index.html">🎲 Craps Lab <small>${t('brand_tag')}</small></a>
     <button class="navtoggle" type="button" aria-label="Menu" aria-expanded="false" onclick="toggleNav(this)">☰</button>
     <span class="navlinks">${L.map(([h,k])=>`<a class="nl${active===h?' active':''}" href="${h}" data-i18n="${k}" onclick="closeNav()">${t(k)}</a>`).join('')}</span>
-    <button class="langbtn" id="langbtn" onclick="setLang(LANG==='zh'?'en':'zh')">${LANG==='zh'?'EN':'中'}</button>
+    <button class="langbtn" id="langbtn" onclick="switchLangPage()">${LANG==='zh'?'EN':'中'}</button>
   </nav></header>`;
 }
 function newsletterHTML(){
   return '';
 }
 function footerHTML(){
+  const B = LANG==='zh' ? 'tw/' : '';
   return newsletterHTML()+`<footer class="site"><div class="wrap">
+    <p style="margin-top:8px;"><a href="https://blackjack.iamthecasino.com/${B}">Blackjack Lab</a> · <a href="https://baccarat.iamthecasino.com/${B}">Baccarat Lab</a> · <a href="https://roulette.iamthecasino.com/${B}">Roulette Lab</a> · <a href="https://videopoker.iamthecasino.com/${B}">Video Poker Lab</a> · <a href="https://slots.iamthecasino.com/${B}">Slots Lab</a></p>
     <p data-i18n="footer_by">${t('footer_by')}</p>
     <p class="muted" style="font-size:.78rem">Craps Lab · ${t('disclosure')}</p>
-    <p style="margin-top:8px;"><a href="https://blackjack.iamthecasino.com/">Blackjack Lab</a> · <a href="https://baccarat.iamthecasino.com/">Baccarat Lab</a> · <a href="https://roulette.iamthecasino.com/">Roulette Lab</a> · <a href="https://videopoker.iamthecasino.com/">Video Poker Lab</a> · <a href="https://slots.iamthecasino.com/">Slots Lab</a></p>
   </div></footer>
   <script>setLang(LANG);<\/script>`;
 }
