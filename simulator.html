@@ -135,6 +135,45 @@ body{overflow-x:clip}
   .sim-controlbar{bottom:6px;padding:10px 12px}
   .sim-ctl-left{min-width:0}
 }
+
+/* ---------- Phase 7A ergonomics ---------- */
+.ct-modebar{display:flex;gap:8px;flex-wrap:wrap;margin:12px 0;align-items:center}
+.ct-modebtn{background:rgba(0,0,0,.28);border:1px solid var(--line);color:var(--cream);border-radius:999px;padding:8px 14px;font-weight:700;font-size:.82rem;cursor:pointer}
+.ct-modebtn.active{background:var(--gold);color:#111;border-color:var(--gold)}
+.ct-felt-head{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;padding:2px 4px 0}
+.ct-brand{font-weight:800;letter-spacing:1.5px;color:var(--gold);font-size:.82rem}
+.ct-brand .ct-sub{display:block;color:var(--cream-dim);font-weight:400;letter-spacing:0;font-size:.68rem;margin-top:2px}
+.ct-puckline{font-size:.7rem;letter-spacing:1.5px;color:var(--cream-dim);border:1px solid rgba(212,175,55,.35);border-radius:999px;padding:4px 10px;white-space:nowrap}
+.ct-edge{display:block;font-size:.68rem;line-height:1.15;color:var(--gold-dim);font-weight:700;letter-spacing:.2px;pointer-events:none}
+.ct-num .ct-edge{font-size:.62rem}
+.ct-lay,.ct-pb span{position:relative}
+.ct-lay .ct-edge,.ct-pb .ct-edge{font-size:.64rem;color:rgba(245,240,225,.72)}
+.ct-zone.is-off{opacity:.55;border-style:dotted!important}
+.ct-zone.is-off::after{content:"OFF";position:absolute;top:2px;right:4px;font-size:.52rem;letter-spacing:1px;color:var(--red);font-weight:800}
+.ct-remove-on .ct-zone,.ct-remove-on .ct-lay,.ct-remove-on .ct-pb span{cursor:crosshair;outline:1px dashed rgba(224,82,82,.8);outline-offset:-2px}
+.ct-removebtn.active{background:var(--red)!important;color:#fff!important;border-color:var(--red)!important}
+.ct-rollbtn{background:var(--gold);color:#111;font-weight:900;letter-spacing:1px;padding:12px 30px;border-radius:999px;border:none;font-size:1rem;cursor:pointer}
+.ct-rollbtn:hover{filter:brightness(1.08)}
+.ct-tick{display:inline-flex;align-items:center;justify-content:center;min-width:28px;height:28px;border-radius:999px;background:rgba(0,0,0,.35);border:1px solid rgba(212,175,55,.28);font-weight:800;font-size:.78rem;margin:2px}
+.ct-tick.seven{background:rgba(224,82,82,.28);border-color:rgba(224,82,82,.7);color:#ffd9d9}
+.ct-tick.made{background:rgba(76,175,125,.28);border-color:rgba(76,175,125,.7);color:#d8ffe9}
+.ct-ticker{display:flex;flex-wrap:wrap;gap:2px;min-height:32px;align-items:center;padding:6px 2px}
+.ct-betrow{display:flex;align-items:center;gap:8px;padding:7px 0;border-bottom:1px dashed rgba(212,175,55,.18);flex-wrap:wrap}
+.ct-betrow:last-child{border-bottom:none}
+.ct-betname{flex:1;min-width:120px;font-weight:700}
+.ct-betmeta{color:var(--cream-dim);font-size:.72rem;font-weight:400}
+.ct-edgecell{font-size:.72rem;color:var(--gold);white-space:nowrap}
+.ct-oddsbtn{font-size:.7rem;padding:4px 9px;min-height:28px}
+.ct-smallbtn{font-size:.68rem;padding:4px 8px;min-height:28px}
+.ct-removable{color:var(--red)}
+.ct-rules{margin:12px 0;font-size:.86rem;line-height:1.55}
+.ct-rules b{color:var(--gold)}
+@media(max-width:700px){
+  .ct-felt-head{align-items:flex-start}
+  .ct-modebar{gap:6px}
+  .ct-modebtn{font-size:.74rem;padding:7px 10px}
+  .ct-rollbtn{width:100%;margin-top:4px}
+}
 </style>
 <script src="i18n.js"></script>
 <script src="craps-engine.js"></script>
@@ -167,8 +206,48 @@ Object.assign(I18N.zh,{
   last_roll:"上次擲骰", total:"總和",
 });
 let eng=null, stratMem={}, autoTimer=null, equity=[];
+let simMode='standard';
 const PRESETS = ()=>Object.keys(STRATEGIES);
 function pickLang(o){ return (LANG==='zh'?o.zh:o.en)||o.en; }
+function modeRulesKey(m){
+  return m==='crapless' ? 'ct_rules_crapless' : (m==='bubble' ? 'ct_rules_bubble' : 'ct_rules_standard');
+}
+function syncModeUI(){
+  const bar=document.getElementById('ct-modebar');
+  if(bar){
+    bar.querySelectorAll('[data-mode]').forEach(b=>{
+      const on=b.dataset.mode===simMode;
+      b.classList.toggle('active',on);
+      b.setAttribute('aria-pressed',on?'true':'false');
+    });
+  }
+  const modeled=document.getElementById('ct-modeled');
+  const oddsSel=document.getElementById('s_odds');
+  const odds=eng?eng.oddsMax:(oddsSel?oddsSel.value:'3-4-5x');
+  const min=eng?eng.tableMin:(document.getElementById('s_min')?+document.getElementById('s_min').value:0);
+  const max=eng?eng.tableMax:(document.getElementById('s_max')?+document.getElementById('s_max').value:0);
+  const field=eng?eng.fieldPay:(document.getElementById('s_field')?document.getElementById('s_field').value:'2x');
+  const vig=eng?eng.buyVig:(document.getElementById('s_vig')?document.getElementById('s_vig').value:'upfront');
+  if(modeled){
+    modeled.textContent=t('ct_mode_'+simMode)+' · min $'+min+' · max $'+max+
+      ' · '+t('ct_odds')+' '+odds+' · field '+field+' · buy vig '+vig;
+  }
+  const rules=document.getElementById('ct-rules');
+  if(rules){
+    rules.innerHTML='<b>'+t('ct_mode_'+simMode)+'</b> · '+t(modeRulesKey(simMode))+
+      ' <span class="muted">'+t('ct_odds')+' '+odds+' · field '+field+' · buy vig '+vig+'</span>';
+  }
+}
+function setMode(m){
+  if(m!==simMode){
+    simMode=m;
+    syncModeUI();
+    buildBetButtons();
+    newSession();
+    if(typeof buildTable==='function') buildTable();
+    log('Mode: '+t('ct_mode_'+simMode));
+  }
+}
 
 function newSession(){
   const o = {
@@ -181,10 +260,11 @@ function newSession(){
     fieldPay:document.getElementById('s_field').value,
     fieldTriple:+document.getElementById('s_triple').value||12,
     buyVig:document.getElementById('s_vig').value,
-    crapless:document.getElementById('s_crapless').checked,
+    mode:simMode,
+    comeoutWorking:true,
+    exactEdge:true,
     seed:(Math.random()*1e9)|0,
   };
-  if(o.oddsMax==='345') o.oddsMax='345';
   eng = new CrapsEngine(o);
   eng.startBankroll = eng.bankroll;
   stratMem = {};
@@ -193,7 +273,8 @@ function newSession(){
   document.getElementById('log').innerHTML='';
   stopAuto();
   renderAll();
-  log('Session started: $'+eng.bankroll+' bankroll.');
+  syncModeUI();
+  log('Session started: $'+eng.bankroll+' bankroll · '+t('ct_mode_'+simMode)+'.');
 }
 function applyPreset(){
   const id = document.getElementById('preset').value;
@@ -234,8 +315,25 @@ function betName(b){
 }
 function toggleWork(id){
   const b=eng.bets.find(x=>x.id===id); if(!b) return;
+  if(b.type==='lay'){ log(betName(b)+' is always working'); return; }
   b.working=!b.working; log(betName(b)+' → '+(b.working?t('working'):t('off')));
   renderAll();
+}
+function addOdds(parentId){
+  if(!eng) return;
+  const parent=eng.bets.find(b=>b.id===parentId);
+  if(!parent) return;
+  const num=parent.number||eng.point;
+  if(!num){ log(t('invalid')+': no point'); return; }
+  const existing=eng.bets.filter(o=>o.type==='odds'&&o.parentId===parent.id).reduce((s,o)=>s+o.amount,0);
+  const max=eng._oddsMax(parent.amount,num);
+  const remaining=max-existing;
+  if(remaining<=0){ log(t('invalid')+': '+t('ct_odds')+' max'); return; }
+  let amt=Math.min(ctChip,remaining);
+  const unit=ctUnit('odds',num);
+  amt=Math.floor(amt/unit)*unit;
+  if(amt<1){ log(t('invalid')+': '+t('ct_odds')+' min'); return; }
+  placeBetUI('odds',{amount:amt,parentId:parent.id});
 }
 function takeDown(id){ if(eng){ eng.removeBet(id); renderAll(); } }
 function clearBets(){ if(eng){ eng.clearBets(); renderAll(); } }
@@ -269,13 +367,25 @@ function renderAll(lastRoll){
      <div class="stat"><div class="v ${pl>=0?'pos':'neg'}">${pl>=0?'+':''}$${pl.toFixed(0)}</div><div class="l">P&amp;L</div></div>
      <div class="stat"><div class="v">${eng.decisions}</div><div class="l">${t('decisions')}</div></div>
      <div class="stat"><div class="v neg">-$${eng.theoretical.toFixed(2)}</div><div class="l">${t('theo_loss')}</div></div>`;
-  // bets
+  // bets — each row carries its own edge badge and the actions valid for that bet
   const bl=document.getElementById('betlist');
   if(!eng.bets.length) bl.innerHTML='<p class="muted">'+t('no_bets')+'</p>';
-  else bl.innerHTML='<table class="data"><tr><th>Bet</th><th class="num">$</th><th></th><th></th></tr>'+
-    eng.bets.map(b=>`<tr><td>${betName(b)}${b.meta&&b.meta.traveling?' ✈️':''}</td><td class="num">${b.amount}</td>
-      <td>${['place','buy','hardway'].includes(b.type)?`<button class="btn small ghost" onclick="toggleWork(${b.id})">${b.working?t('working'):t('off')}</button>`:''}</td>
-      <td><button class="btn small ghost" onclick="takeDown(${b.id})">${t('take_down')}</button></td></tr>`).join('')+'</table>';
+  else bl.innerHTML=eng.bets.map(b=>{
+    const edge=(typeof ctEdgePct==='function'&&typeof ctEdgeFor==='function')?ctEdgePct(ctEdgeFor(b)):'';
+    const canWork=['place','buy','hardway'].includes(b.type);
+    const existingOdds=eng.bets.filter(o=>o.type==='odds'&&o.parentId===b.id).reduce((s,o)=>s+o.amount,0);
+    const oddsMax=(typeof eng._oddsMax==='function')?eng._oddsMax(b.amount,b.number||eng.point):0;
+    const canOdds=['pass','come','dontpass','dontcome'].includes(b.type)&&eng.phase==='point'&&existingOdds<oddsMax&&!(b.type==='come'&&b.meta&&b.meta.traveling);
+    return `<div class="ct-betrow">
+      <span class="ct-betname">${betName(b)}${b.meta&&b.meta.traveling?' ✈️':''}
+        <span class="ct-betmeta">${b.type==='odds'?'true odds':''}${b.working===false?' · '+t('off'):''}</span></span>
+      <span class="ct-edgecell">${edge?t('ct_edge')+' '+edge:''}</span>
+      <span class="num">$${b.amount}</span>
+      ${canOdds?`<button class="btn small ghost ct-oddsbtn" type="button" onclick="ctAddOdds(${b.id})">${t('ct_add_odds')}</button>`:''}
+      ${canWork?`<button class="btn small ghost ct-smallbtn" type="button" onclick="toggleWork(${b.id})" aria-pressed="${b.working!==false}">${b.working===false?t('ct_off_bet'):t('ct_working')}</button>`:''}
+      <button class="btn small ghost ct-smallbtn ct-removable" type="button" onclick="takeDown(${b.id})">${t('take_down')}</button>
+    </div>`;
+  }).join('');
   drawChart();
   if(typeof renderTable==='function') renderTable();
   if(typeof renderHistory==='function') renderHistory();
@@ -295,22 +405,23 @@ function drawChart(){
 }
 function buildBetButtons(){
   const c=document.getElementById('betbtns');
-  const nums=[4,5,6,8,9,10];
-  const craplessNums=[2,3,4,5,6,8,9,10,11,12];
+  const dark = simMode!=='crapless';
+  const bonus = simMode!=='bubble';
+  const nums = simMode==='crapless' ? [2,3,4,5,6,8,9,10,11,12] : [4,5,6,8,9,10];
   let h='<div class="card"><h3 style="color:var(--gold);margin-top:0">📥 '+t('place_bets')+'</h3>';
   h+='<div class="rowflex" style="margin-bottom:10px"><label class="f">Line $ <input type="number" id="b_line" value="10" style="width:90px"></label>'+
      '<button class="btn small" onclick="placeBetUI(\'pass\',{amount:+document.getElementById(\'b_line\').value})">Pass</button>'+
-     '<button class="btn small ghost" onclick="placeBetUI(\'dontpass\',{amount:+document.getElementById(\'b_line\').value})">Don\'t Pass</button></div>';
+     (dark?'<button class="btn small ghost" onclick="placeBetUI(\'dontpass\',{amount:+document.getElementById(\'b_line\').value})">Don\'t Pass</button>':'')+'</div>';
   h+='<div class="rowflex" style="margin-bottom:10px"><label class="f">Come $ <input type="number" id="b_come" value="10" style="width:90px"></label>'+
      '<button class="btn small" onclick="placeBetUI(\'come\',{amount:+document.getElementById(\'b_come\').value})">Come</button>'+
-     '<button class="btn small ghost" onclick="placeBetUI(\'dontcome\',{amount:+document.getElementById(\'b_come\').value})">Don\'t Come</button></div>';
+     (dark?'<button class="btn small ghost" onclick="placeBetUI(\'dontcome\',{amount:+document.getElementById(\'b_come\').value})">Don\'t Come</button>':'')+'</div>';
   h+='<div class="rowflex" style="margin-bottom:10px"><label class="f">Place $ <input type="number" id="b_place" value="12" style="width:90px"></label><select id="b_placen">'+
      nums.map(n=>`<option>${n}</option>`).join('')+'</select>'+
      '<button class="btn small" onclick="placeBetUI(\'place\',{amount:+document.getElementById(\'b_place\').value,number:+document.getElementById(\'b_placen\').value})">Place</button></div>';
   h+='<div class="rowflex" style="margin-bottom:10px"><label class="f">Buy/Lay $ <input type="number" id="b_buy" value="20" style="width:90px"></label><select id="b_buyn">'+
-     [4,10].map(n=>`<option>${n}</option>`).join('')+'</select>'+
+     nums.map(n=>`<option>${n}</option>`).join('')+'</select>'+
      '<button class="btn small" onclick="placeBetUI(\'buy\',{amount:+document.getElementById(\'b_buy\').value,number:+document.getElementById(\'b_buyn\').value})">Buy</button>'+
-     '<button class="btn small ghost" onclick="placeBetUI(\'lay\',{amount:+document.getElementById(\'b_buy\').value,number:+document.getElementById(\'b_buyn\').value})">Lay</button></div>';
+     (dark?'<button class="btn small ghost" onclick="placeBetUI(\'lay\',{amount:+document.getElementById(\'b_buy\').value,number:+document.getElementById(\'b_buyn\').value})">Lay</button>':'')+'</div>';
   h+='<div class="rowflex" style="margin-bottom:10px"><label class="f">Hardway $ <input type="number" id="b_hard" value="5" style="width:90px"></label><select id="b_hardn">'+
      [4,6,8,10].map(n=>`<option>${n}</option>`).join('')+'</select>'+
      '<button class="btn small" onclick="placeBetUI(\'hardway\',{amount:+document.getElementById(\'b_hard\').value,number:+document.getElementById(\'b_hardn\').value})">Hardway</button></div>';
@@ -322,19 +433,21 @@ function buildBetButtons(){
      '<button class="btn small" onclick="placeBetUI(\'ce\',{amount:2*Math.max(1,Math.round(+document.getElementById(\'b_prop\').value/2))})">C&amp;E</button>'+
      '<button class="btn small" onclick="placeBetUI(\'big68\',{amount:+document.getElementById(\'b_prop\').value,number:6})">Big 6</button>'+
      '<button class="btn small" onclick="placeBetUI(\'big68\',{amount:+document.getElementById(\'b_prop\').value,number:8})">Big 8</button></div>';
-  h+='<div class="rowflex"><label class="f">Bonus $ <input type="number" id="b_bonus" value="5" style="width:90px"></label>'+
-     '<button class="btn small" onclick="placeBetUI(\'ats\',{amount:+document.getElementById(\'b_bonus\').value,side:\'all\'})">ATS All</button>'+
-     '<button class="btn small" onclick="placeBetUI(\'ats\',{amount:+document.getElementById(\'b_bonus\').value,side:\'tall\'})">ATS Tall</button>'+
-     '<button class="btn small" onclick="placeBetUI(\'ats\',{amount:+document.getElementById(\'b_bonus\').value,side:\'small\'})">ATS Small</button>'+
-     '<button class="btn small" onclick="placeBetUI(\'fire\',{amount:+document.getElementById(\'b_bonus\').value})">Fire</button>'+
-     '<button class="btn small" onclick="placeBetUI(\'repeater\',{amount:+document.getElementById(\'b_bonus\').value,number:6})">Repeater 6</button></div>';
+  if(bonus){
+    h+='<div class="rowflex"><label class="f">Bonus $ <input type="number" id="b_bonus" value="5" style="width:90px"></label>'+
+       '<button class="btn small" onclick="placeBetUI(\'ats\',{amount:+document.getElementById(\'b_bonus\').value,side:\'all\'})">ATS All</button>'+
+       '<button class="btn small" onclick="placeBetUI(\'ats\',{amount:+document.getElementById(\'b_bonus\').value,side:\'tall\'})">ATS Tall</button>'+
+       '<button class="btn small" onclick="placeBetUI(\'ats\',{amount:+document.getElementById(\'b_bonus\').value,side:\'small\'})">ATS Small</button>'+
+       '<button class="btn small" onclick="placeBetUI(\'fire\',{amount:+document.getElementById(\'b_bonus\').value})">Fire</button>'+
+       '<button class="btn small" onclick="placeBetUI(\'repeater\',{amount:+document.getElementById(\'b_bonus\').value,number:6})">Repeater 6</button></div>';
+  }
   h+='<div class="rowflex mt"><button class="btn small danger" onclick="clearBets()">'+t('clear_bets')+'</button>'+
      '<button class="btn small ghost" onclick="newShooter()">'+t('new_shooter')+'</button></div>';
   h+='</div>';
   c.innerHTML=h;
 }
 function sname(k){ const n=STRATEGIES[k].name; return (typeof n==='object')?(LANG==='zh'?n.zh:n.en):n; }
-function onLangChange(){ buildBetButtons(); buildPresets(); if(typeof buildTable==='function') buildTable(); if(eng) renderAll(); }
+function onLangChange(){ syncModeUI(); buildBetButtons(); buildPresets(); if(typeof buildTable==='function') buildTable(); if(eng) renderAll(); }
 function buildPresets(){
   const s=document.getElementById('preset');
   s.innerHTML=`<option value="manual">${t('preset_manual')}</option>`+
@@ -373,6 +486,13 @@ function buildPresets(){
 <h1 style="color:var(--gold)" data-i18n="sim_title">Full-Table Simulator</h1>
 <p data-i18n="sim_intro"></p>
 <div class="sim-wide">
+  <div class="ct-modebar" id="ct-modebar" role="group" aria-label="Table rule mode">
+    <button class="ct-modebtn" type="button" data-mode="standard" aria-pressed="true">Standard 3-4-5×</button>
+    <button class="ct-modebtn" type="button" data-mode="crapless" aria-pressed="false">Crapless</button>
+    <button class="ct-modebtn" type="button" data-mode="bubble" aria-pressed="false">Bubble</button>
+    <span class="muted" id="ct-modeled"></span>
+  </div>
+  <div class="ct-rules" id="ct-rules"></div>
   <div id="crapstable"></div>
   <div class="card sim-controlbar">
     <div class="sim-ctl-row">
@@ -395,8 +515,8 @@ function buildPresets(){
     <div class="rowflex">
       <label class="f"><span data-i18n="table_min">Table min</span><br><input type="number" id="s_min" value="5"></label>
       <label class="f"><span data-i18n="table_max">Table max</span><br><input type="number" id="s_max" value="1000"></label>
-      <label class="f"><span data-i18n="max_odds">Max odds</span><br><select id="s_odds">
-        <option value="345">3-4-5x</option><option value="10">10x</option><option value="100">100x</option>
+      <label class="f"><span data-i18n="max_odds">Max odds</span><br><select id="s_odds" onchange="syncModeUI()">
+        <option value="1x">1x</option><option value="2x">2x</option><option value="345" selected>3-4-5x</option><option value="10">10x</option>
       </select></label>
     </div>
     <div class="rowflex">
@@ -408,7 +528,6 @@ function buildPresets(){
         <option value="upfront">Upfront 5%</option><option value="onwin">On win only</option>
       </select></label>
     </div>
-    <div class="checkrow"><input type="checkbox" id="s_crapless"><label for="s_crapless" data-i18n="crapless">Crapless table</label></div>
     <div class="rowflex mt">
       <button class="btn" onclick="newSession()" data-i18n="new_session">New session</button>
     </div>
@@ -431,6 +550,12 @@ function buildPresets(){
 </div>
 <script>document.write(adSlot());</script>
 <script>document.write(footerHTML());</script>
-<script>buildBetButtons();buildPresets();buildTable();newSession();</script>
+<script>
+document.getElementById('ct-modebar').addEventListener('click', e=>{
+  const b=e.target.closest('[data-mode]');
+  if(b) setMode(b.dataset.mode);
+});
+syncModeUI();buildBetButtons();buildPresets();newSession();
+</script>
 </body>
 </html>

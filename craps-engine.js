@@ -47,7 +47,56 @@ const EDGE = {
   ats:0.0776, fire:0.20, repeater:0.10,
   passCrapless:0.0538
 };
+function betEdge(bet, engine){
+  // Amount-aware house edge for the actual bet on the felt. This is deliberately
+  // NOT one blanket vig: buy/lay vig is 5% of the win with a $1 minimum, so the
+  // edge changes with the number and the amount.
+  const t = bet.type;
+  if(t==='odds') return 0;
+  if(t==='pass'||t==='come') return engine.crapless ? 0.0538 : 0.0141;
+  if(t==='dontpass'||t==='dontcome') return 0.0136;
+  if(t==='place'){
+    const m={2:0.0714,3:0.0625,4:0.0667,5:0.04,6:0.0152,8:0.0152,9:0.04,10:0.0667,11:0.0625,12:0.0714};
+    return m[bet.number]!==undefined ? m[bet.number] : 0.04;
+  }
+  if(t==='buy'){
+    const amt = bet.amount || 0;
+    const vig = Math.max(1, Math.ceil(amt*0.05));
+    const buyVig = engine.buyVig || 'upfront';
+    if(buyVig==='upfront') return amt ? vig/(amt+vig) : 0;
+    const ways = WAYS[bet.number] || 1;
+    const pWin = ways/(ways+6);
+    return amt ? vig*pWin/amt : 0;
+  }
+  if(t==='lay'){
+    const amt = bet.amount || 0;
+    const [pp,qq] = LAY_PAYS[bet.number] || [1,2];
+    const potential = amt*pp/qq;
+    const vig = Math.max(1, Math.ceil(potential*0.05));
+    const layVig = engine.layVig || 'onwin';
+    if(layVig==='upfront') return amt ? vig/(amt+vig) : 0;
+    if(layVig==='onwin'){
+      const pWin = 6/(6+(WAYS[bet.number]||1));
+      return amt ? vig*pWin/amt : 0;
+    }
+    return 0;
+  }
+  if(t==='hardway') return (bet.number===4||bet.number===10) ? 0.1111 : 0.0909;
+  if(t==='field') return engine.fieldPay==='3x' ? 0.0278 : 0.0556;
+  if(t==='anyseven') return 0.1667;
+  if(t==='anycraps') return 0.1111;
+  if(t==='ce') return 0.1111;
+  if(t==='horn') return 0.125;
+  if(t==='hop') return (bet.meta && bet.meta.hard) ? 0.1389 : 0.1111;
+  if(t==='big68') return 0.0909;
+  if(t==='ats') return 0.0776;
+  if(t==='fire') return 0.20;
+  if(t==='repeater') return 0.10;
+  return 0;
+}
+
 function edgeFor(bet, engine){
+  if(engine && engine.exactEdge) return betEdge(bet, engine);
   const t = bet.type;
   if(t==='odds') return 0;
   if(t==='pass'||t==='come') return engine.crapless ? EDGE.passCrapless : EDGE.pass;
@@ -82,13 +131,26 @@ class CrapsEngine {
   constructor(opts){
     opts = opts || {};
     this.rng = mulberry32(opts.seed===undefined ? (Math.random()*1e9)|0 : opts.seed);
-    this.crapless = !!opts.crapless;
-    this.tableMin = opts.tableMin || 5;
+    // mode is the explicit, documented table preset. 'standard' | 'crapless' | 'bubble'
+    this.mode = opts.mode || (opts.crapless ? 'crapless' : 'standard');
+    this.bubble = this.mode === 'bubble';
+    this.crapless = this.mode === 'crapless' || !!opts.crapless;
+    if(this.bubble) this.crapless = false;
+    this.tableMin = opts.tableMin || (this.bubble ? 1 : 5);
     this.tableMax = opts.tableMax || 1000;
-    this.oddsMax = opts.oddsMax || '3-4-5x';   // '3-4-5x' | '2x' | number
+    // Preserve the historical default unless the caller explicitly names a mode.
+    // Explicit 'crapless' presets default to 2x; standard/bubble to 3-4-5x.
+    this.oddsMax = opts.oddsMax || (opts.mode === 'crapless' ? '2x' : '3-4-5x'); // '1x'|'2x'|'3-4-5x'|'10x'|number
     this.fieldPay = opts.fieldPay || '2x';      // '2x' (2&12) | '3x' (12 or 2)
     this.fieldTriple = opts.fieldTriple || 12; // which number pays 3:1 in 3x mode
     this.buyVig = opts.buyVig || 'upfront';     // 'upfront' | 'onwin'
+    // Lay vig defaults preserve the original engine's on-win charge for lay bets.
+    // Lay odds were previously uncharged; keep that as a separate opt-in so
+    // existing batch/session results stay identical unless a page opts in.
+    this.layVig = opts.layVig || 'onwin';          // 'none' | 'upfront' | 'onwin'
+    this.layOddsVig = opts.layOddsVig || 'none';   // 'none' | 'upfront' | 'onwin'
+    this.exactEdge = !!opts.exactEdge;          // use amount-aware edge for theoretical tracking
+    this.comeoutWorking = !!opts.comeoutWorking; // settle declared-working place/buy/hardway on the come-out
     this.bankroll = opts.bankroll===undefined ? 1000 : opts.bankroll;
     this.startBankroll = this.bankroll;
     this.atsPay = opts.atsPay || {small:34, tall:34, all:174};
@@ -112,6 +174,40 @@ class CrapsEngine {
   _debit(amount){
     if(amount > this.bankroll) throw new Error('Insufficient bankroll');
     this.bankroll -= amount;
+  }
+  pressBet(id, newAmount){
+    const b = this.bets.find(x=>x.id===id);
+    if(!b) throw new Error('No bet '+id);
+    if(['place','buy','hardway'].indexOf(b.type)<0) throw new Error('Only Place/Buy/Hardway can be pressed');
+    newAmount = Math.round(newAmount);
+    if(newAmount <= b.amount) throw new Error('Press must raise the bet');
+    this._checkTable(newAmount);
+    const add = newAmount - b.amount;
+    if(b.type==='place'){
+      const n=b.number;
+      if((n===6||n===8) && newAmount%6!==0) throw new Error('Place 6/8 must be in $6 units');
+      if((n===4||n===5||n===9||n===10) && newAmount%5!==0) throw new Error('Place 4/5/9/10 must be in $5 units');
+      if((n===2||n===12) && newAmount%2!==0) throw new Error('Place 2/12 must be in $2 units');
+      if((n===3||n===11) && newAmount%4!==0) throw new Error('Place 3/11 must be in $4 units');
+    }
+    if(b.type==='buy' && this.buyVig==='upfront'){
+      const vig = Math.max(1, Math.ceil(add*0.05));
+      this._debit(vig); b.meta.vigPaid = (b.meta.vigPaid||0) + vig;
+    }
+    this._debit(add);
+    const prev = b.amount;
+    b.amount = newAmount;
+    this._log('Press '+b.type+' '+(b.number||'')+' '+prev+'->'+newAmount);
+    return b;
+  }
+  setBetAmount(id, amount){
+    const b = this.bets.find(x=>x.id===id);
+    if(!b) throw new Error('No bet '+id);
+    amount = Math.round(amount);
+    const diff = amount - b.amount;
+    if(diff > 0) this._debit(diff); else if(diff < 0) this.bankroll += -diff;
+    b.amount = amount;
+    return b;
   }
   _mkbet(type, amount, extra){
     const bet = Object.assign({id: BET_ID++, type, amount, number:null,
@@ -141,7 +237,10 @@ class CrapsEngine {
         // p.parentId -> line/come bet id
         const parent = this.bets.find(b=>b.id===p.parentId);
         if(!parent) throw new Error('Odds need a parent bet');
+        if(['pass','dontpass','come','dontcome'].indexOf(parent.type)<0) throw new Error("Odds only on Pass/Come or Don't Pass/Don't Come");
         if(this.phase!=='point') throw new Error('Odds only during point phase');
+        if((parent.type==='come'||parent.type==='dontcome') && !parent.number)
+          throw new Error('Come bet has not traveled yet — no odds');
         const num = parent.number || this.point;
         if(!num) throw new Error('No point for odds');
         const max = this._oddsMax(parent.amount, num);
@@ -151,7 +250,16 @@ class CrapsEngine {
         if((num===5||num===9) && amt%2!==0) throw new Error('5/9 odds must be in $2 units');
         this._debit(amt);
         const b = this._mkbet('odds', amt, {number:num, parentId:parent.id});
-        if(parent.type==='dontcome'||parent.type==='dontpass') b.meta.lay=true;
+        if(parent.type==='dontcome'||parent.type==='dontpass'){
+          b.meta.lay=true;
+          if(this.layOddsVig==='upfront'){
+            const [pp,qq] = TRUE_ODDS[num];
+            const potential = amt*qq/pp;
+            const vig = Math.max(1, Math.ceil(potential*0.05));
+            this._debit(vig);
+            b.meta.vigPaid = vig;
+          }
+        }
         return b;
       }
       case 'place': {
@@ -159,12 +267,17 @@ class CrapsEngine {
         const valid = this.crapless ? [2,3,4,5,6,8,9,10,11,12] : [4,5,6,8,9,10];
         if(valid.indexOf(n)<0) throw new Error('Invalid place number');
         if((n===6||n===8) && amt%6!==0) throw new Error('Place 6/8 must be in $6 units');
+        if((n===4||n===5||n===9||n===10) && amt%5!==0) throw new Error('Place 4/5/9/10 must be in $5 units');
+        if((n===2||n===12) && amt%2!==0) throw new Error('Place 2/12 must be in $2 units');
+        if((n===3||n===11) && amt%4!==0) throw new Error('Place 3/11 must be in $4 units');
         this._debit(amt); return this._mkbet('place', amt, {number:n});
       }
       case 'buy': {
         const n = p.number;
-        const valid = this.crapless ? [2,3,4,10,11,12] : [4,10];
+        const valid = this.crapless ? [2,3,4,5,6,8,9,10,11,12] : [4,5,6,8,9,10];
         if(valid.indexOf(n)<0) throw new Error('Buy only offered on '+valid.join('/'));
+        if((n===6||n===8) && amt%5!==0) throw new Error('Buy 6/8 must be in $5 units');
+        if((n===5||n===9) && amt%2!==0) throw new Error('Buy 5/9 must be in $2 units');
         this._debit(amt);
         let vig = 0;
         if(this.buyVig==='upfront'){ vig = Math.max(1, Math.ceil(amt*0.05)); this._debit(vig); }
@@ -173,8 +286,19 @@ class CrapsEngine {
       case 'lay': {
         const n = p.number;
         if([4,5,6,8,9,10].indexOf(n)<0) throw new Error('Lay on 4/5/6/8/9/10');
+        if((n===4||n===10) && amt%2!==0) throw new Error('Lay 4/10 must be in $2 units');
+        if((n===5||n===9) && amt%3!==0) throw new Error('Lay 5/9 must be in $3 units');
+        if((n===6||n===8) && amt%6!==0) throw new Error('Lay 6/8 must be in $6 units');
         this._debit(amt);
-        const b = this._mkbet('lay', amt, {number:n}); b.working = true; return b; // always working
+        const b = this._mkbet('lay', amt, {number:n}); b.working = true; // always working
+        if(this.layVig==='upfront'){
+          const [pp,qq] = LAY_PAYS[n];
+          const potential = amt*pp/qq;
+          const vig = Math.max(1, Math.ceil(potential*0.05));
+          this._debit(vig);
+          b.meta.vigPaid = vig;
+        }
+        return b;
       }
       case 'hardway': {
         const n = p.number;
@@ -227,11 +351,23 @@ class CrapsEngine {
     }
   }
   _oddsMax(flat, num){
-    if(typeof this.oddsMax === 'number') return flat*this.oddsMax;
-    if(this.oddsMax==='2x') return flat*2;
-    // 3-4-5x (crapless typically 2x, but allow config)
-    if(num===4||num===10) return flat*3;
-    if(num===5||num===9) return flat*4;
+    const m = this.oddsMax;
+    if(typeof m === 'number') return flat*m;
+    const s = String(m).toLowerCase().replace(/\s+/g,'');
+    if(s==='1x') return flat;
+    if(s==='2x') return flat*2;
+    if(s==='10x') return flat*10;
+    if(s==='345' || s==='3-4-5' || s==='3-4-5x'){
+      // Standard 3-4-5x: 3x on 4/10, 4x on 5/9, 5x on 6/8.
+      // Crapless 2/3/11/12 are not in the standard mapping; model them as 3x
+      // and say so in the page's "modeled rules" note.
+      if(num===4||num===10) return flat*3;
+      if(num===5||num===9) return flat*4;
+      if(num===6||num===8) return flat*5;
+      if(this.crapless) return flat*3;
+      return flat*5;
+    }
+    if(/^\d+$/.test(s)) return flat*Number(s);
     return flat*5;
   }
   removeBet(id){
@@ -247,6 +383,13 @@ class CrapsEngine {
     return b.amount;
   }
   takeDownAll(){ const ids=this.bets.map(b=>b.id); let r=0; ids.forEach(id=>{r+=this.removeBet(id);}); return r; }
+  clearBets(){ return this.takeDownAll(); }
+  newShooter(){
+    if(this.phase!=='comeout') throw new Error('Cannot change shooter during a point');
+    this.shooters++;
+    this.atsSets=null; this.firePoints=null; this.repeaterCount=0;
+    return this.shooters;
+  }
   setWorking(id, w){
     const b = this.bets.find(b=>b.id===id); if(!b) return;
     if(b.type==='lay') return; // lay bets are ALWAYS working
@@ -363,6 +506,43 @@ class CrapsEngine {
     if(this.phase==='comeout'){
       // ATS/fire/repeater: 7 on come-out doesn't end hand; track numbers
       this._trackBonus(T, false);
+      if(this.comeoutWorking){
+        // Real come-out settlement for bets the player has declared working.
+        // Off bets stand; hardways/big 6/8 use their own pay tables.
+        ['place','buy','hardway','big68'].forEach(ty=>{
+          this.getBets(ty).forEach(b=>{
+            if(!b.working) return;
+            if(T===7){ this._lose(b,'LOSE '+ty+' '+b.number+' (come-out 7)'); return; }
+            if(T!==b.number) return;
+            if(ty==='hardway'){
+              if(d1===d2){ const [p,q]=HARDWAY_PAYS[b.number]; this._pay(b,b.amount*p/q,'WIN hard '+b.number+' (come-out)'); }
+              else { this._lose(b,'LOSE hard '+b.number+' (easy)'); }
+            } else if(ty==='big68'){
+              this._winEven(b,'WIN big '+b.number+' (come-out)');
+            } else {
+              const table = ty==='place' ? (this.crapless?PLACE_PAYS_CRAPLESS:PLACE_PAYS_STD) : TRUE_ODDS;
+              const [p,q] = table[b.number];
+              this._pay(b,b.amount*p/q,'WIN '+ty+' '+b.number+' (come-out)');
+            }
+          });
+        });
+        // Lay bets are always working, so a come-out 7 pays them and a matching
+        // come-out number takes them down.
+        this.getBets('lay').forEach(b=>{
+          if(T===7){
+            const [p,q]=LAY_PAYS[b.number];
+            let profit = b.amount*p/q;
+            if(this.layVig==='onwin'){
+              const vig = Math.max(1, Math.ceil(profit*0.05));
+              profit -= vig;
+            }
+            this._pay(b,profit,'WIN lay '+b.number+' (come-out 7)');
+            this.bankroll += b.amount; this._drop(b.id);
+          } else if(T===b.number){
+            this._lose(b,'LOSE lay '+b.number+' (come-out)');
+          }
+        });
+      }
       if(T===7){
         this.getBets('pass').forEach(b=>this._winEven(b,'WIN pass (natural 7)'));
         this.getBets('dontpass').forEach(b=>this._lose(b,'LOSE don\'t pass (natural 7)'));
@@ -412,7 +592,11 @@ class CrapsEngine {
         // lay odds behind don't bets win at inverse true odds
         this.getBets('odds').filter(o=>o.meta.lay).forEach(o=>{
           const [p,q]=TRUE_ODDS[o.number];
-          const profit = o.amount*q/p;
+          let profit = o.amount*q/p;
+          if(this.layOddsVig==='onwin'){
+            const vig = Math.max(1, Math.ceil(profit*0.05));
+            profit -= vig;
+          }
           this._pay(o, profit, 'WIN lay odds '+o.amount+' on '+o.number);
           this.bankroll += o.amount; this._drop(o.id);
         });
@@ -425,10 +609,12 @@ class CrapsEngine {
         });
         // lay wins (always working)
         this.getBets('lay').forEach(b=>{
-          const [p,q]=LAY_PAYS[b.number];
+          const [p,q] = LAY_PAYS[b.number];
           let profit = b.amount*p/q;
-          const vig = Math.ceil(profit*0.05);
-          profit -= vig;
+          if(this.layVig==='onwin'){
+            const vig = Math.max(1, Math.ceil(profit*0.05));
+            profit -= vig;
+          }
           this._pay(b, profit, 'WIN lay '+b.number);
           this.bankroll += b.amount; this._drop(b.id);
         });
@@ -962,5 +1148,5 @@ runSession = function(engineOpts, strategy, sessOpts){
 
 if(typeof module!=='undefined' && module.exports){
   module.exports = {mulberry32, rollDice, CrapsEngine, runSession:runSessionTracked,
-    runBatch:runBatchTracked, STRATEGIES, WAYS, TRUE_ODDS, EDGE};
+    runBatch:runBatchTracked, STRATEGIES, WAYS, TRUE_ODDS, EDGE, betEdge};
 }
