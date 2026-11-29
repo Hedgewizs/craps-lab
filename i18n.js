@@ -68,7 +68,7 @@ function setLang(l){
   if (typeof renderDynamic === 'function') renderDynamic();
 }
 function adSlot(){
-  return `<div class="house-ad"><span class="house-ad-label" data-i18n="house_ad_label">${t('house_ad_label')}</span><a class="house-ad-link" href="https://hedgewizs.github.io/thecasinocruiser/" target="_blank" rel="noopener" data-i18n="house_ad_text">${t('house_ad_text')}</a></div>
+  return `<div class="house-ad"><span class="house-ad-label" data-i18n="house_ad_label">${t('house_ad_label')}</span><a class="house-ad-link" href="https://cruise.iamthecasino.com/" target="_blank" rel="noopener" data-i18n="house_ad_text">${t('house_ad_text')}</a></div>
   <!-- AdSense: paste responsive ad unit code inside .house-ad above; keep the label -->`;
 }
 function disclosure(){
@@ -104,7 +104,7 @@ function footerHTML(){
   return newsletterHTML()+`<footer class="site"><div class="wrap">
     <p data-i18n="footer_by">${t('footer_by')}</p>
     <p class="muted" style="font-size:.78rem">Craps Lab · ${t('disclosure')}</p>
-    <p style="margin-top:8px;"><a href="https://hedgewizs.github.io/blackjack-lab/">Blackjack Lab</a> · <a href="https://hedgewizs.github.io/baccarat-lab/">Baccarat Lab</a> · <a href="https://hedgewizs.github.io/roulette-lab/">Roulette Lab</a> · <a href="https://hedgewizs.github.io/videopoker-lab/">Video Poker Lab</a> · <a href="https://hedgewizs.github.io/slots-lab/">Slots Lab</a></p>
+    <p style="margin-top:8px;"><a href="https://blackjack.iamthecasino.com/">Blackjack Lab</a> · <a href="https://baccarat.iamthecasino.com/">Baccarat Lab</a> · <a href="https://roulette.iamthecasino.com/">Roulette Lab</a> · <a href="https://videopoker.iamthecasino.com/">Video Poker Lab</a> · <a href="https://slots.iamthecasino.com/">Slots Lab</a></p>
   </div></footer>
   <script>setLang(LANG);<\/script>`;
 }
