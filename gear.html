@@ -19,21 +19,20 @@
 /* ---------- Amazon Associates ---------- */
 const AMAZON_TAG = "hedgewiz00-20";
 const amz = q => "https://www.amazon.com/s?k="+encodeURIComponent(q)+"&tag="+AMAZON_TAG;
-const OL = "https://covers.openlibrary.org/b/";
 const BOOKS = [
-  {cover: OL+"isbn/9780929712079-L.jpg", q:"Gambling 102 Michael Shackleford",
+  {q:"Gambling 102 Michael Shackleford",
    icon:"📖",
    name:{en:"Gambling 102", zh:"《Gambling 102》"},
    author:{en:"Michael Shackleford", zh:"Michael Shackleford"},
    d:{en:"Written by the Wizard of Odds himself. Shackleford works through every major casino game with real math — house edges, optimal strategy, and honest verdicts on betting systems. No hype, no \u2018secret methods,\u2019 just probability. If you read one gambling book, make it this one.",
       zh:"由 Wizard of Odds 親自撰寫。Shackleford 用真實數學剖析各大賭場遊戲——賭場優勢、最佳策略，以及對投注系統的誠實評價。沒有炒作、沒有「秘密必勝法」，只有機率。只讀一本賭博書的話，就讀這本。"}},
-  {cover: OL+"isbn/9780809045990-L.jpg", q:"Fortune's Formula William Poundstone",
+  {q:"Fortune's Formula William Poundstone",
    icon:"📖",
    name:{en:"Fortune's Formula", zh:"《Fortune's Formula》"},
    author:{en:"William Poundstone", zh:"William Poundstone"},
    d:{en:"The story of the Kelly criterion — how a Bell Labs scientist's formula for beating the house became the math behind smart bet sizing, from blackjack to Wall Street. Reads like a thriller, teaches like a textbook. Essential for understanding why bankroll management matters more than picking winners.",
       zh:"凱利公式的故事——一位貝爾實驗室科學家擊敗賭場的公式，如何成為從二十一點到華爾街的聰明注碼數學。讀起來像驚悚小說，教得像教科書。想理解為什麼資金管理比選贏家更重要，這本必讀。"}},
-  {cover: OL+"isbn/9780123749406-L.jpg", q:"Theory of Gambling and Statistical Logic Epstein",
+  {q:"Theory of Gambling and Statistical Logic Epstein",
    icon:"📖",
    name:{en:"The Theory of Gambling and Statistical Logic", zh:"《賭博理論與統計邏輯》"},
    author:{en:"Richard A. Epstein", zh:"Richard A. Epstein"},
@@ -57,7 +56,7 @@ const GEAR_ITEMS = [
 /* ---------- Printify merch (designs come later) ----------
    Fill MERCH_PRODUCTS when designs are ready. Format per item:
    {name:{en:"Craps Lab Tee", zh:"Craps Lab T 恤"}, price:"$24.99",
-    img:"https://…/design.jpg", url:"https://hedgewiz.printify.me/product/…"} */
+    img:"/assets/design.jpg", url:"https://hedgewiz.printify.me/product/…"} */
 const MERCH_PRODUCTS = [];
 
 Object.assign(I18N.en,{
@@ -91,7 +90,6 @@ Object.assign(I18N.zh,{
 function pick(o){ return (LANG==='zh'?o.zh:o.en)||o.en; }
 function bookCard(b){
   return `<div class="book-card">
-    <img src="${b.cover}" alt="${pick(b.name)} — ${pick(b.author)}" class="book-cover" loading="lazy">
     <div class="book-info">
       <h3>${b.icon} ${pick(b.name)}</h3>
       <p class="book-author">${pick(b.author)}</p>
