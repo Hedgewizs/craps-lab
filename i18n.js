@@ -104,6 +104,7 @@ function footerHTML(){
   return newsletterHTML()+`<footer class="site"><div class="wrap">
     <p data-i18n="footer_by">${t('footer_by')}</p>
     <p class="muted" style="font-size:.78rem">Craps Lab · ${t('disclosure')}</p>
+    <p style="margin-top:8px;"><a href="https://hedgewizs.github.io/blackjack-lab/">Blackjack Lab</a> · <a href="https://hedgewizs.github.io/baccarat-lab/">Baccarat Lab</a> · <a href="https://hedgewizs.github.io/roulette-lab/">Roulette Lab</a> · <a href="https://hedgewizs.github.io/videopoker-lab/">Video Poker Lab</a> · <a href="https://hedgewizs.github.io/slots-lab/">Slots Lab</a></p>
   </div></footer>
   <script>setLang(LANG);<\/script>`;
 }
